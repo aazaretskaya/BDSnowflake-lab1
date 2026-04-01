@@ -1,5 +1,5 @@
 -- ====================================================
--- 01_ddl.sql – создание таблиц
+-- 01_DDL.sql – создание таблиц
 -- ====================================================
 
 -- Сырая таблица для импорта данных
@@ -58,6 +58,26 @@ CREATE TABLE mock_data (
 );
 
 -- Нормализованные таблицы (схема снежинка)
+DROP TABLE IF EXISTS dim_country CASCADE;
+CREATE TABLE dim_country (
+    country_id SERIAL PRIMARY KEY,
+    country_name VARCHAR(100) NOT NULL UNIQUE
+);
+
+DROP TABLE IF EXISTS dim_city CASCADE;
+CREATE TABLE dim_city (
+    city_id SERIAL PRIMARY KEY,
+    city_name VARCHAR(100) NOT NULL,
+    country_id INTEGER REFERENCES dim_country(country_id),
+    UNIQUE (city_name, country_id)
+);
+
+DROP TABLE IF EXISTS dim_pet_type CASCADE;
+CREATE TABLE dim_pet_type (
+    pet_type_id SERIAL PRIMARY KEY,
+    pet_type_name VARCHAR(50) NOT NULL UNIQUE
+);
+
 DROP TABLE IF EXISTS dim_customer CASCADE;
 CREATE TABLE dim_customer (
     customer_id INTEGER PRIMARY KEY,
@@ -65,11 +85,11 @@ CREATE TABLE dim_customer (
     last_name VARCHAR(100),
     age INTEGER,
     email VARCHAR(100),
-    country VARCHAR(100),
     postal_code VARCHAR(20),
-    pet_type VARCHAR(50),
     pet_name VARCHAR(100),
-    pet_breed VARCHAR(100)
+    pet_breed VARCHAR(100),
+    country_id INTEGER REFERENCES dim_country(country_id),
+    pet_type_id INTEGER REFERENCES dim_pet_type(pet_type_id)
 );
 
 DROP TABLE IF EXISTS dim_seller CASCADE;
@@ -78,8 +98,8 @@ CREATE TABLE dim_seller (
     first_name VARCHAR(100),
     last_name VARCHAR(100),
     email VARCHAR(100),
-    country VARCHAR(100),
-    postal_code VARCHAR(20)
+    postal_code VARCHAR(20),
+    country_id INTEGER REFERENCES dim_country(country_id)
 );
 
 DROP TABLE IF EXISTS dim_supplier CASCADE;
@@ -90,8 +110,7 @@ CREATE TABLE dim_supplier (
     email VARCHAR(100),
     phone VARCHAR(50),
     address TEXT,
-    city VARCHAR(100),
-    country VARCHAR(100)
+    city_id INTEGER REFERENCES dim_city(city_id)
 );
 
 DROP TABLE IF EXISTS dim_store CASCADE;
@@ -99,11 +118,10 @@ CREATE TABLE dim_store (
     store_id SERIAL PRIMARY KEY,
     name VARCHAR(200),
     location VARCHAR(200),
-    city VARCHAR(100),
     state VARCHAR(100),
-    country VARCHAR(100),
     phone VARCHAR(50),
-    email VARCHAR(100)
+    email VARCHAR(100),
+    city_id INTEGER REFERENCES dim_city(city_id)
 );
 
 DROP TABLE IF EXISTS dim_category CASCADE;

@@ -58,6 +58,37 @@ FROM sales_fact f
 LEFT JOIN dim_product p ON f.product_id = p.product_id
 WHERE p.product_id IS NULL;
 
+-- 4a. Проверка целостности внешних ключей в новых измерениях
+SELECT 'Orphan city in stores' AS check_name, COUNT(*) AS orphan_count
+FROM dim_store st
+LEFT JOIN dim_city c ON st.city_id = c.city_id
+WHERE c.city_id IS NULL;
+
+SELECT 'Orphan city in suppliers' AS check_name, COUNT(*) AS orphan_count
+FROM dim_supplier s
+LEFT JOIN dim_city c ON s.city_id = c.city_id
+WHERE c.city_id IS NULL;
+
+SELECT 'Orphan country in customers' AS check_name, COUNT(*) AS orphan_count
+FROM dim_customer cu
+LEFT JOIN dim_country c ON cu.country_id = c.country_id
+WHERE c.country_id IS NULL;
+
+SELECT 'Orphan country in sellers' AS check_name, COUNT(*) AS orphan_count
+FROM dim_seller se
+LEFT JOIN dim_country c ON se.country_id = c.country_id
+WHERE c.country_id IS NULL;
+
+SELECT 'Orphan pet type in customers' AS check_name, COUNT(*) AS orphan_count
+FROM dim_customer cu
+LEFT JOIN dim_pet_type pt ON cu.pet_type_id = pt.pet_type_id
+WHERE cu.pet_type_id IS NOT NULL AND pt.pet_type_id IS NULL;
+
+SELECT 'Orphan city in cities (country missing)' AS check_name, COUNT(*) AS orphan_count
+FROM dim_city ci
+LEFT JOIN dim_country c ON ci.country_id = c.country_id
+WHERE c.country_id IS NULL;
+
 -- 5. Проверка уникальности записей в измерениях (если есть дубликаты)
 -- Ожидаемый результат: 0 для каждого запроса
 SELECT 'Duplicate customers' AS check_name, COUNT(*) - COUNT(DISTINCT customer_id) AS duplicates
@@ -73,6 +104,16 @@ FROM dim_product;
 -- Ожидаемый результат: 0
 SELECT 'Duplicate categories' AS check_name, COUNT(*) - COUNT(DISTINCT (product_category, pet_category)) AS duplicates
 FROM dim_category;
+
+-- 6a. Проверка уникальности в новых измерениях (города, страны, типы питомцев)
+SELECT 'Duplicate cities' AS check_name, COUNT(*) - COUNT(DISTINCT (city_name, country_id)) AS duplicates
+FROM dim_city;
+
+SELECT 'Duplicate countries' AS check_name, COUNT(*) - COUNT(DISTINCT country_name) AS duplicates
+FROM dim_country;
+
+SELECT 'Duplicate pet types' AS check_name, COUNT(*) - COUNT(DISTINCT pet_type_name) AS duplicates
+FROM dim_pet_type;
 
 -- 7. Сравнение общей суммы продаж в исходной таблице и в фактах
 -- Ожидаемый результат: суммы совпадают
@@ -135,6 +176,20 @@ JOIN dim_product p ON f.product_id = p.product_id
 JOIN dim_category cat ON p.category_id = cat.category_id
 GROUP BY cat.product_category, cat.pet_category
 ORDER BY total_revenue DESC;
+
+-- 12a. Количество продаж по городам и странам (демонстрация снежинки)
+SELECT 
+    ctry.country_name,
+    city.city_name,
+    COUNT(*) AS sales_count,
+    SUM(f.total_price) AS total_revenue
+FROM sales_fact f
+JOIN dim_store st ON f.store_id = st.store_id
+JOIN dim_city city ON st.city_id = city.city_id
+JOIN dim_country ctry ON city.country_id = ctry.country_id
+GROUP BY ctry.country_name, city.city_name
+ORDER BY total_revenue DESC
+LIMIT 10;
 
 -- 13. Проверка, что все записи в dim_product имеют корректные ссылки на категории
 -- Ожидаемый результат: 0

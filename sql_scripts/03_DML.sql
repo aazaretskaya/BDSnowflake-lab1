@@ -1,67 +1,101 @@
 -- ====================================================
--- 03_normalize.sql – заполнение нормализованных таблиц из mock_data
+-- 03_DML.sql – заполнение нормализованных таблиц из mock_data
 -- ====================================================
 
--- 1. Покупатели
+-- 1. Страны
+INSERT INTO dim_country (country_name)
+SELECT DISTINCT customer_country FROM mock_data WHERE customer_country IS NOT NULL
+UNION
+SELECT DISTINCT seller_country FROM mock_data WHERE seller_country IS NOT NULL
+UNION
+SELECT DISTINCT store_country FROM mock_data WHERE store_country IS NOT NULL
+UNION
+SELECT DISTINCT supplier_country FROM mock_data WHERE supplier_country IS NOT NULL
+ON CONFLICT (country_name) DO NOTHING;
+
+-- 2. Города
+INSERT INTO dim_city (city_name, country_id)
+SELECT DISTINCT
+    city_name,
+    c.country_id
+FROM (
+    SELECT DISTINCT store_city AS city_name, store_country AS country_name FROM mock_data WHERE store_city IS NOT NULL
+    UNION
+    SELECT DISTINCT supplier_city, supplier_country FROM mock_data WHERE supplier_city IS NOT NULL
+) AS cities
+JOIN dim_country c ON c.country_name = cities.country_name
+ON CONFLICT (city_name, country_id) DO NOTHING;
+
+-- 3. Типы питомцев
+INSERT INTO dim_pet_type (pet_type_name)
+SELECT DISTINCT customer_pet_type
+FROM mock_data
+WHERE customer_pet_type IS NOT NULL
+ON CONFLICT (pet_type_name) DO NOTHING;
+
+-- 4. Покупатели
 INSERT INTO dim_customer (
-    customer_id, first_name, last_name, age, email, country, postal_code,
-    pet_type, pet_name, pet_breed
+    customer_id, first_name, last_name, age, email, postal_code,
+    pet_name, pet_breed, country_id, pet_type_id
 )
 SELECT DISTINCT
-    sale_customer_id,
-    customer_first_name,
-    customer_last_name,
-    customer_age,
-    customer_email,
-    customer_country,
-    customer_postal_code,
-    customer_pet_type,
-    customer_pet_name,
-    customer_pet_breed
-FROM mock_data
-WHERE sale_customer_id IS NOT NULL
+    m.sale_customer_id,
+    m.customer_first_name,
+    m.customer_last_name,
+    m.customer_age,
+    m.customer_email,
+    m.customer_postal_code,
+    m.customer_pet_name,
+    m.customer_pet_breed,
+    c.country_id,
+    pt.pet_type_id
+FROM mock_data m
+LEFT JOIN dim_country c ON c.country_name = m.customer_country
+LEFT JOIN dim_pet_type pt ON pt.pet_type_name = m.customer_pet_type
+WHERE m.sale_customer_id IS NOT NULL
 ON CONFLICT (customer_id) DO NOTHING;
 
--- 2. Продавцы
-INSERT INTO dim_seller (seller_id, first_name, last_name, email, country, postal_code)
+-- 5. Продавцы
+INSERT INTO dim_seller (seller_id, first_name, last_name, email, postal_code, country_id)
 SELECT DISTINCT
-    sale_seller_id,
-    seller_first_name,
-    seller_last_name,
-    seller_email,
-    seller_country,
-    seller_postal_code
-FROM mock_data
-WHERE sale_seller_id IS NOT NULL
+    m.sale_seller_id,
+    m.seller_first_name,
+    m.seller_last_name,
+    m.seller_email,
+    m.seller_postal_code,
+    c.country_id
+FROM mock_data m
+LEFT JOIN dim_country c ON c.country_name = m.seller_country
+WHERE m.sale_seller_id IS NOT NULL
 ON CONFLICT (seller_id) DO NOTHING;
 
--- 3. Поставщики
-INSERT INTO dim_supplier (name, contact, email, phone, address, city, country)
+-- 6. Поставщики
+INSERT INTO dim_supplier (name, contact, email, phone, address, city_id)
 SELECT DISTINCT
-    supplier_name,
-    supplier_contact,
-    supplier_email,
-    supplier_phone,
-    supplier_address,
-    supplier_city,
-    supplier_country
-FROM mock_data
-WHERE supplier_name IS NOT NULL;
+    m.supplier_name,
+    m.supplier_contact,
+    m.supplier_email,
+    m.supplier_phone,
+    m.supplier_address,
+    ci.city_id
+FROM mock_data m
+LEFT JOIN dim_city ci ON ci.city_name = m.supplier_city
+WHERE m.supplier_name IS NOT NULL;
 
--- 4. Магазины
-INSERT INTO dim_store (name, location, city, state, country, phone, email)
+-- 7. Магазины
+INSERT INTO dim_store (name, location, state, phone, email, city_id)
 SELECT DISTINCT
-    store_name,
-    store_location,
-    store_city,
-    store_state,
-    store_country,
-    store_phone,
-    store_email
-FROM mock_data
-WHERE store_name IS NOT NULL;
+    m.store_name,
+    m.store_location,
+    m.store_state,
+    m.store_phone,
+    m.store_email,
+    ci.city_id
+FROM mock_data m
+LEFT JOIN dim_city ci ON ci.city_name = m.store_city
+WHERE m.store_name IS NOT NULL;
 
--- 5. Категории товаров
+-- 8. Категории товаров
 INSERT INTO dim_category (product_category, pet_category)
 SELECT DISTINCT
     product_category,
@@ -70,7 +104,7 @@ FROM mock_data
 WHERE product_category IS NOT NULL OR pet_category IS NOT NULL
 ON CONFLICT (product_category, pet_category) DO NOTHING;
 
--- 6. Товары
+-- 9. Товары
 INSERT INTO dim_product (
     product_id, name, category_id, price, weight, color, size,
     brand, material, description, rating, reviews, release_date, expiry_date
@@ -98,7 +132,7 @@ WHERE m.sale_product_id IS NOT NULL
 ORDER BY m.sale_product_id, m.id
 ON CONFLICT (product_id) DO NOTHING;
 
--- 7. Факты
+-- 10. Факты
 INSERT INTO sales_fact (
     sale_date, customer_id, seller_id, supplier_id, store_id,
     product_id, quantity, total_price
@@ -119,14 +153,10 @@ LEFT JOIN dim_supplier s ON
     AND (s.email = m.supplier_email OR (s.email IS NULL AND m.supplier_email IS NULL))
     AND (s.phone = m.supplier_phone OR (s.phone IS NULL AND m.supplier_phone IS NULL))
     AND (s.address = m.supplier_address OR (s.address IS NULL AND m.supplier_address IS NULL))
-    AND (s.city = m.supplier_city OR (s.city IS NULL AND m.supplier_city IS NULL))
-    AND (s.country = m.supplier_country OR (s.country IS NULL AND m.supplier_country IS NULL))
 LEFT JOIN dim_store st ON
     st.name = m.store_name
     AND (st.location = m.store_location OR (st.location IS NULL AND m.store_location IS NULL))
-    AND (st.city = m.store_city OR (st.city IS NULL AND m.store_city IS NULL))
     AND (st.state = m.store_state OR (st.state IS NULL AND m.store_state IS NULL))
-    AND (st.country = m.store_country OR (st.country IS NULL AND m.store_country IS NULL))
     AND (st.phone = m.store_phone OR (st.phone IS NULL AND m.store_phone IS NULL))
     AND (st.email = m.store_email OR (st.email IS NULL AND m.store_email IS NULL))
 WHERE m.sale_customer_id IS NOT NULL
